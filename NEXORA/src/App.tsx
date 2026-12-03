@@ -71,6 +71,9 @@ import {
   getObsCatalog,
   getVoxoraCatalog,
   executeVoxoraAction,
+  authorizeTwitch,
+  forgetTwitchConnection,
+  executeTwitchAction,
   getUpdateStatus,
   checkForAppUpdate,
   installAppUpdate,
@@ -183,6 +186,7 @@ function DefaultActionIcon({ action, color = "#111827", state }: { action?: KeyA
     scene: "SCN", previewScene: "PREV", virtualCameraToggle: "CAM", replayBufferToggle: "RPL", replayBufferSave: "SAVE",
     studioModeToggle: "STD", sourceVisibilityToggle: "EYE", inputMuteToggle: "MIC", screenshot: "SHOT", transition: "FX", filterToggle: "FLT",
     "voxora.muteToggle": "TTS",
+    "twitch.commercial": "AD",
   };
   const fallback: Partial<Record<KeyAction["kind"], string>> = { multiAction: "MULTI", multiSwitch: "SW", hotkey: "KEY", media: "MEDIA", profile: "PROF", folder: "DIR", openUrl: "WEB", launchPath: "APP", plugin: "PLUG", native: "APP", obs: "OBS" };
   const label = (labels[action.value || ""] || fallback[action.kind] || "NX").slice(0, 5);
@@ -648,6 +652,8 @@ function IntegrationPanel({ state, selectedKey, voxoraCatalog, onRefresh, onRefr
   const [result, setResult] = useState("");
   const [testing, setTesting] = useState(false);
   const [voxoraBusy, setVoxoraBusy] = useState(false);
+  const [twitchClientId, setTwitchClientId] = useState("");
+  const [twitchBusy, setTwitchBusy] = useState(false);
   useEffect(() => { if (state.obsConnectionUrl) setUrl(state.obsConnectionUrl); }, [state.obsConnectionUrl]);
 
   const test = async () => {
@@ -659,7 +665,9 @@ function IntegrationPanel({ state, selectedKey, voxoraCatalog, onRefresh, onRefr
   };
   const obsActions = NATIVE_PLUGINS.find((plugin) => plugin.id === "obs")?.actions ?? [];
   const voxoraActions = NATIVE_PLUGINS.find((plugin) => plugin.id === "voxora")?.actions ?? [];
+  const twitchActions = NATIVE_PLUGINS.find((plugin) => plugin.id === "twitch")?.actions.filter((action) => action.value === "twitch.commercial") ?? [];
   const voxoraConnected = state.integrations.find((item) => item.id === "voxora")?.status === "connected";
+  const twitchConnected = state.integrations.find((item) => item.id === "twitch")?.status === "connected";
   const detectVoxora = async () => {
     setVoxoraBusy(true); setResult("");
     try {
@@ -669,10 +677,16 @@ function IntegrationPanel({ state, selectedKey, voxoraCatalog, onRefresh, onRefr
     } catch (error) { setResult(error instanceof Error ? error.message : String(error)); }
     finally { setVoxoraBusy(false); }
   };
+  const connectTwitch = async () => {
+    setTwitchBusy(true); setResult("Se abrirá Twitch. Autoriza NEXORA y vuelve a esta ventana; la conexión terminará automáticamente.");
+    try { setResult(await authorizeTwitch(twitchClientId)); onRefresh(); }
+    catch (error) { setResult(error instanceof Error ? error.message : String(error)); }
+    finally { setTwitchBusy(false); }
+  };
 
   return (
     <div className="section-stack">
-      <div className="section-title"><span><em>01</em> Integraciones independientes</span><h1>Conecta tu flujo</h1><p>OBS y VOXORA funcionan mediante protocolos locales. VOXORA se empareja una sola vez y después se abre y sincroniza automáticamente con NEXORA, sin mostrar ni guardar su token.</p></div>
+      <div className="section-title"><span><em>01</em> Integraciones independientes</span><h1>Conecta tu flujo</h1><p>OBS y VOXORA funcionan localmente; Twitch usa su API oficial con OAuth. Las credenciales guardadas se cifran mediante Windows.</p></div>
       <div className="integration-layout" data-tour="integrations">
         <div className="integration-list">
           {state.integrations.map((integration) => (
@@ -692,8 +706,12 @@ function IntegrationPanel({ state, selectedKey, voxoraCatalog, onRefresh, onRefr
             const needsConfiguration = Boolean(action.fields?.some((field) => field.required && !action.settings?.[field.key]));
             return <div className="native-action-row" draggable key={action.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(NEXORA_NATIVE_ACTION_MIME, JSON.stringify(payload)); }}><span><strong>{action.name}</strong>{action.fields?.length ? <small>Configurable</small> : null}</span><button type="button" className="secondary-button" onClick={() => { onAssign(selectedKey, payload); setResult(`“${action.name}” asignada. Configúrala en DisplayPad.`); }}>Tecla {selectedKey + 1}</button><button type="button" className="secondary-button" disabled={!voxoraConnected || needsConfiguration} onClick={() => { void executeVoxoraAction(action.value, action.settings).then(setResult).catch((error) => setResult(error instanceof Error ? error.message : String(error))); }}><Play size={14} /> Probar</button></div>;
           })}</details>
+          <details className="glass-card obs-action-library integration-actions" open={twitchConnected}><summary><div><span className="eyebrow">ACCIONES TWITCH</span><h2>Anuncios del canal</h2></div><ChevronRight size={17} /></summary><p>{twitchConnected ? `Cuenta ${state.twitchLogin || "Twitch"} conectada. El canal debe estar en directo y ser afiliado o socio.` : "Conecta la cuenta del broadcaster para iniciar anuncios oficiales desde el DisplayPad."}</p>{twitchActions.map((action) => {
+            const payload: NativeActionDrop = { kind: "native", value: action.value, name: action.name, settings: action.settings };
+            return <div className="native-action-row" draggable key={action.id} onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData(NEXORA_NATIVE_ACTION_MIME, JSON.stringify(payload)); }}><span><strong>{action.name}</strong><small>Duración editable</small></span><button type="button" className="secondary-button" onClick={() => { onAssign(selectedKey, payload); setResult(`“${action.name}” asignada. Puedes cambiar su duración en DisplayPad.`); }}>Tecla {selectedKey + 1}</button><button type="button" className="secondary-button" disabled={!twitchConnected} onClick={() => { void executeTwitchAction("commercial", action.settings).then(setResult).catch((error) => setResult(error instanceof Error ? error.message : String(error))); }}><Play size={14} /> Probar</button></div>;
+          })}</details>
         </div>
-        <div className="obs-config glass-card">
+        <div className="integration-config-stack"><div className="obs-config glass-card">
           <span className="eyebrow">OBS WEBSOCKET 5.X</span><h2>Conexión persistente</h2>
           <p>Se cifra con Windows, se guarda localmente y NEXORA vuelve a conectar OBS de forma automática.</p>
           <label>Dirección<input value={url} onChange={(e) => setUrl(e.target.value)} /></label>
@@ -703,6 +721,14 @@ function IntegrationPanel({ state, selectedKey, voxoraCatalog, onRefresh, onRefr
           {state.obsConnectionSaved && <small className="saved-connection-note"><ShieldCheck size={14} /> Reconexión automática activa</small>}
           {result && <div className="connection-result">{result}</div>}
         </div>
+        <div className="obs-config glass-card twitch-config">
+          <span className="eyebrow">TWITCH OAUTH</span><h2>Anuncios oficiales</h2>
+          <p>Usa el flujo de código de dispositivo de Twitch. El permiso solicitado es únicamente <code>channel:edit:commercial</code> y el token se cifra con Windows.</p>
+          {!twitchConnected && <a className="secondary-button" href="https://dev.twitch.tv/console/apps" target="_blank" rel="noreferrer">Crear o abrir aplicación de Twitch</a>}
+          {!twitchConnected && <label>Client ID de Twitch<input value={twitchClientId} onChange={(event) => setTwitchClientId(event.target.value.trim())} placeholder="Client ID de tu aplicación" autoComplete="off" /></label>}
+          {!twitchConnected && <button type="button" className="primary-button" onClick={() => void connectTwitch()} disabled={twitchBusy || !twitchClientId}>{twitchBusy ? <LoaderCircle className="spin" size={17} /> : <PlugZap size={17} />} {twitchBusy ? "Esperando autorización…" : "Conectar Twitch"}</button>}
+          {twitchConnected && <><small className="saved-connection-note"><ShieldCheck size={14} /> {state.twitchLogin || "Twitch"} · autorización cifrada</small><button type="button" className="secondary-button" onClick={() => { void forgetTwitchConnection().then((message) => { setResult(message); onRefresh(); }).catch((error) => setResult(error instanceof Error ? error.message : String(error))); }}><Trash2 size={15} /> Desconectar Twitch</button></>}
+        </div></div>
       </div>
     </div>
   );

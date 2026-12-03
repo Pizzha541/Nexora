@@ -34,4 +34,11 @@ describe("native NEXORA plugins", () => {
   it("resolves variants that share the same OBS request", () => {
     expect(findNativeAction("obs", "mediaAction", { mediaAction: "OBS_WEBSOCKET_MEDIA_INPUT_ACTION_NEXT" })?.id).toBe("media-next");
   });
+
+  it("incluye anuncios Twitch de 30 a 180 segundos", () => {
+    const twitch = NATIVE_PLUGINS.find((plugin) => plugin.id === "twitch");
+    const commercials = twitch?.actions.filter((action) => action.value === "twitch.commercial") ?? [];
+    expect(commercials.map((action) => action.settings?.length)).toEqual([30, 60, 90, 120, 150, 180]);
+    expect(commercials.every((action) => action.fields?.[0]?.type === "select")).toBe(true);
+  });
 });

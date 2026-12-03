@@ -139,14 +139,15 @@ export const NATIVE_PLUGINS: NativePluginDefinition[] = [
     id: "twitch",
     name: "Twitch Creator",
     developer: "NEXORA",
-    description: "Accesos seguros al panel de creador. Las acciones de cuenta avanzadas requerirán OAuth de NEXORA.",
-    status: "ready",
+    description: "Control oficial del canal mediante OAuth de Twitch, incluidos anuncios configurables.",
+    status: "connection-required",
     actions: [
       { id: "dashboard", name: "Panel de creador", description: "Abre Twitch Creator Dashboard", kind: "native", value: "twitch.dashboard" },
       { id: "stream-manager", name: "Administrador de transmisión", description: "Abre Stream Manager", kind: "native", value: "twitch.streamManager" },
       { id: "following", name: "Canales seguidos", description: "Abre la página de canales en directo", kind: "native", value: "twitch.following" },
       { id: "channel", name: "Abrir canal", description: "Abre directamente un canal de Twitch", kind: "native", value: "twitch.channel", fields: [{ key: "channel", label: "Nombre del canal", type: "text", placeholder: "canal", required: true }] },
       { id: "chat", name: "Chat emergente", description: "Abre el chat emergente de un canal", kind: "native", value: "twitch.chat", fields: [{ key: "channel", label: "Nombre del canal", type: "text", placeholder: "canal", required: true }] },
+      ...[30, 60, 90, 120, 150, 180].map((length) => ({ id: `commercial-${length}`, name: `Anuncio · ${length} segundos`, description: `Inicia un corte publicitario de ${length} segundos en el canal conectado`, kind: "native" as const, value: "twitch.commercial", settings: { length }, fields: [{ key: "length", label: "Duración del anuncio", type: "select" as const, required: true, options: [30, 60, 90, 120, 150, 180].map((seconds) => ({ value: String(seconds), label: `${seconds} segundos` })) }] })),
     ],
   },
   {

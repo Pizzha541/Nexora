@@ -9,6 +9,7 @@ const { ObsService } = require('./obs-service.cjs');
 const { VoxoraService } = require('./voxora-service.cjs');
 const { createUpdateService } = require('./update-service.cjs');
 const { sendWindowsCodes, sendWindowsHotkey } = require('./input-service.cjs');
+const { TwitchService } = require('./twitch-service.cjs');
 
 let window = null;
 let tray = null;
@@ -21,6 +22,7 @@ let pluginService = null;
 let obsService = null;
 let voxoraService = null;
 let updateService = null;
+let twitchService = null;
 const propertyInspectorWindows = new Map();
 const pending = new Map();
 const buttonEvents = [];
@@ -888,6 +890,7 @@ function sendConfiguredHotkey(action) {
 
 async function executeNativeAction(value, settings = {}) {
   if (value.startsWith('voxora.')) return voxoraService.action(value, settings);
+  if (value === 'twitch.commercial') return twitchService.startCommercial(settings.length);
   if (value === 'discord.mute' || value === 'discord.deafen') return sendNativeHotkey(value);
   const externalTargets = {
     'discord.open': 'discord://-/channels/@me',
@@ -1092,6 +1095,7 @@ async function invoke(command, args) {
     }
     const mode = repository.settings.deviceMode || 'simulation';
     const voxora = await voxoraService.summary();
+    const twitch = await twitchService.summary();
     return {
       version: app.getVersion(), activeProfileId: repository.settings.activeProfileId,
       profiles: repository.profiles, macros: repository.macros, assets: repository.assets,
@@ -1099,6 +1103,8 @@ async function invoke(command, args) {
       onboardingCompleted: Boolean(repository.settings.onboardingCompleted),
       autoDetectDevice: repository.settings.autoDetectDevice !== false,
       voxoraPaired: repository.settings.voxoraPaired === true,
+      twitchConnected: twitch.connected,
+      twitchLogin: twitch.login,
       theme: repository.settings.theme || 'nexora',
       obsConnectionUrl: repository.settings.obsConnection?.url || 'ws://127.0.0.1:4455',
       obsConnectionSaved: Boolean(repository.settings.obsConnection?.url),
@@ -1110,7 +1116,7 @@ async function invoke(command, args) {
         { id: 'obs', name: 'OBS Studio', status: obsService?.connected ? 'connected' : 'unconfigured', detail: obsService?.connected ? 'WebSocket 5.x conectado' : 'WebSocket 5.x · puerto 4455', priority: 1 },
         { id: 'voxora', name: 'VOXORA TTS', status: voxora.status, detail: `${voxora.detail}${repository.settings.voxoraPaired ? ' · reconexión local automática' : ''}`, priority: 2 },
         { id: 'discord', name: 'Discord', status: 'unconfigured', detail: 'Módulo oficial/autorizado por definir', priority: 3 },
-        { id: 'twitch', name: 'Twitch', status: 'unconfigured', detail: 'Módulo preparado', priority: 4 },
+        { id: 'twitch', name: 'Twitch', status: twitch.connected ? 'connected' : 'unconfigured', detail: twitch.detail, priority: 4 },
         { id: 'tiktok-live-studio', name: 'TikTok LIVE Studio', status: 'unavailable', detail: 'Sin API pública oficial de control local; usa atajos configurables verificados por el usuario', priority: 5 },
       ],
       updaterConfigured: true,
@@ -1260,6 +1266,12 @@ async function invoke(command, args) {
     throw lastError || new Error('VOXORA no está disponible.');
   }
   if (command === 'voxora_action') return voxoraService.action(String(args.action || ''), args.settings || {});
+  if (command === 'twitch_authorize') return twitchService.authorize(String(args.clientId || ''));
+  if (command === 'twitch_forget') return twitchService.forget();
+  if (command === 'twitch_action') {
+    if (String(args.action || '') !== 'commercial') throw new Error('Acción de Twitch no compatible.');
+    return twitchService.startCommercial(args.settings?.length);
+  }
   if (command === 'execute_key_action') {
     const result = await executeKeyAction(structuredClone(args.key), Number(args.keyIndex || 0));
     return typeof result === 'string' ? result : 'Acción ejecutada.';
@@ -1544,6 +1556,25 @@ function createWindow(showWhenReady = true) {
 
 app.whenReady().then(() => {
   ensureDirectories();
+  twitchService = new TwitchService({
+    openExternal: (url) => shell.openExternal(url),
+    readCredentials: async () => {
+      const settings = readJson(path.join(dataRoot, 'settings.json'), {});
+      const saved = settings.twitchConnection;
+      if (!saved?.clientId || !saved?.accessTokenEncrypted) return null;
+      return { clientId: saved.clientId, accessToken: decryptObsPassword(saved.accessTokenEncrypted) };
+    },
+    writeCredentials: async ({ clientId, accessToken }) => {
+      const settings = readJson(path.join(dataRoot, 'settings.json'), {});
+      settings.twitchConnection = { clientId, accessTokenEncrypted: encryptObsPassword(accessToken), savedAt: new Date().toISOString() };
+      saveSettings(settings);
+    },
+    clearCredentials: async () => {
+      const settings = readJson(path.join(dataRoot, 'settings.json'), {});
+      delete settings.twitchConnection;
+      saveSettings(settings);
+    },
+  });
   pluginService = createPluginService({
     dataRoot,
     log: appendLog,

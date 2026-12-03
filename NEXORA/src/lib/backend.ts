@@ -153,6 +153,18 @@ export async function executeVoxoraAction(action: string, settings: Record<strin
   return invoke<string>("voxora_action", { action, settings });
 }
 
+export async function authorizeTwitch(clientId: string): Promise<string> {
+  return invoke<string>("twitch_authorize", { clientId });
+}
+
+export async function forgetTwitchConnection(): Promise<string> {
+  return invoke<string>("twitch_forget");
+}
+
+export async function executeTwitchAction(action: string, settings: Record<string, unknown> = {}): Promise<string> {
+  return invoke<string>("twitch_action", { action, settings });
+}
+
 export async function pickFile(): Promise<string | undefined> {
   return (await invoke<string | null>("pick_file")) ?? undefined;
 }

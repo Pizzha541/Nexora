@@ -213,6 +213,8 @@ export type BootstrapState = {
   onboardingCompleted: boolean;
   autoDetectDevice: boolean;
   voxoraPaired: boolean;
+  twitchConnected?: boolean;
+  twitchLogin?: string;
   obsConnectionUrl?: string;
   obsConnectionSaved?: boolean;
   activeProfileId: string;
